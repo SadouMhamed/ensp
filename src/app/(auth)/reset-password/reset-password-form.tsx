@@ -74,6 +74,11 @@ export function ResetPasswordForm() {
       });
       if (apiError) {
         if (apiError.code === "INVALID_TOKEN") return setInvalid(true);
+        if (apiError.status === 429) {
+          return setError({
+            message: "Trop de tentatives. Patientez une minute puis réessayez.",
+          });
+        }
         return setError({
           message: apiError.message ?? "Une erreur est survenue. Réessayez.",
         });

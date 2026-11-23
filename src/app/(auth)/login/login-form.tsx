@@ -29,7 +29,7 @@ export function LoginForm({
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setPending(true);
-    let error: { message?: string } | null = null;
+    let error: { message?: string; status?: number } | null = null;
     try {
       ({ error } = await signIn.email({
         email: String(form.get("email")),
@@ -44,7 +44,11 @@ export function LoginForm({
     }
     if (error) {
       setPending(false);
-      toast.error(error.message ?? "E-mail ou mot de passe incorrect");
+      toast.error(
+        error.status === 429
+          ? "Trop de tentatives. Patientez une minute puis réessayez."
+          : (error.message ?? "E-mail ou mot de passe incorrect"),
+      );
       return;
     }
     const next = searchParams.get("next");

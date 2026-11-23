@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { requireUser } from "@/lib/dal";
+import { consumeRateLimit, retryAfterText } from "@/lib/rate-limit";
 import {
   changePasswordSchema,
   updateNameSchema,
@@ -55,7 +56,20 @@ export async function updateNameAction(
 export async function changePasswordAction(
   input: ChangePasswordInput,
 ): Promise<AccountActionResult> {
-  await requireUser();
+  const me = await requireUser();
+
+  // Stops someone with a stolen session from guessing the current password.
+  const limit = await consumeRateLimit(`action:change-password:${me.id}`, {
+    window: 60,
+    max: 5,
+  });
+  if (!limit.allowed) {
+    return {
+      ok: false,
+      error: `Too many attempts. Try again in ${retryAfterText(limit.retryAfter)}.`,
+    };
+  }
+
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];

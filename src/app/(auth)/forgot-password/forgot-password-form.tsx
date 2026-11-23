@@ -42,7 +42,7 @@ export function ForgotPasswordForm() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (apiError?.status === 429) {
-        setError("Trop de demandes. Patientez une minute puis réessayez.");
+        setError("Trop de demandes. Patientez quelques minutes puis réessayez.");
         return;
       }
       // Any other answer: same screen, so it never tells whether the account exists.

@@ -22,6 +22,13 @@
       "when": 1794750181743,
       "tag": "0002_amusing_infant_terrible",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795378686248,
+      "tag": "0003_loving_power_pack",
+      "breakpoints": true
     }
   ]
 }
