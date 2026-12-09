@@ -157,3 +157,119 @@
   pointer-events: none;
   color: var(--muted-foreground);
 }
+
+/*
+ * Dark stage (home gallery, src/components/site/dark-stage.tsx):
+ * while the section is in view ([data-dark]), the background fades to black with soft
+ * orange glows in the ENSP logo colours, and the texts inside turn light.
+ * The --stage-* colours are registered so they fade smoothly instead of switching at once.
+ */
+@property --stage-bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: oklch(1 0 0);
+}
+@property --stage-fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: oklch(0.153 0.006 107.1);
+}
+@property --stage-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: oklch(0.58 0.031 107.3);
+}
+@property --stage-chip {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: oklch(0.967 0.001 286.375);
+}
+@property --stage-chip-fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: oklch(0.21 0.006 285.885);
+}
+
+.dark-stage {
+  --foreground: var(--stage-fg);
+  --muted-foreground: var(--stage-muted);
+  --secondary: var(--stage-chip);
+  --secondary-foreground: var(--stage-chip-fg);
+  background-color: var(--stage-bg);
+  color: var(--stage-fg);
+  transition:
+    --stage-bg 0.8s ease-out,
+    --stage-fg 0.8s ease-out,
+    --stage-muted 0.8s ease-out,
+    --stage-chip 0.8s ease-out,
+    --stage-chip-fg 0.8s ease-out;
+}
+.dark-stage[data-dark] {
+  --stage-bg: #0b0a09;
+  --stage-fg: #f6f4f1;
+  --stage-muted: rgb(246 244 241 / 0.62);
+  --stage-chip: rgb(239 142 19 / 0.16);
+  --stage-chip-fg: #f5a443;
+}
+
+/* Soft orange glows, hidden until the stage turns dark. */
+.dark-stage-glows {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1s ease-out;
+}
+.dark-stage[data-dark] .dark-stage-glows {
+  opacity: 1;
+}
+.dark-stage-glows span {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+}
+/* Logo orange, top left */
+.dark-stage-glows span:nth-child(1) {
+  top: -10%;
+  left: -8%;
+  width: 38vw;
+  height: 38vw;
+  background: rgb(239 142 19 / 0.28);
+  animation: stage-drift 18s ease-in-out infinite alternate;
+}
+/* Deep burnt orange, bottom right */
+.dark-stage-glows span:nth-child(2) {
+  right: -10%;
+  bottom: -15%;
+  width: 44vw;
+  height: 44vw;
+  background: rgb(180 84 10 / 0.3);
+  animation: stage-drift 22s ease-in-out infinite alternate-reverse;
+}
+/* Small warm amber touch, middle right */
+.dark-stage-glows span:nth-child(3) {
+  top: 30%;
+  right: 22%;
+  width: 16vw;
+  height: 16vw;
+  background: rgb(245 164 67 / 0.16);
+  animation: stage-drift 15s ease-in-out infinite alternate;
+}
+@keyframes stage-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4vw, 3vw, 0) scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dark-stage,
+  .dark-stage-glows {
+    transition: none;
+  }
+  .dark-stage-glows span {
+    animation: none;
+  }
+}

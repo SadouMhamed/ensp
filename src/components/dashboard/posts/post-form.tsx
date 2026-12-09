@@ -65,7 +65,7 @@ export function PostForm({ initial = empty }: { initial?: PostFormValues }) {
 
   const set = <K extends keyof PostFormValues>(
     key: K,
-    value: PostFormValues[K],
+    value: PostFormValues[K]
   ) => setValues((v) => ({ ...v, [key]: value }));
 
   function onTitleChange(title: string) {
@@ -89,7 +89,7 @@ export function PostForm({ initial = empty }: { initial?: PostFormValues }) {
       const result = await savePost({ ...parsed.data, id: values.id });
       if (!result.ok) return setError(result.error);
       toast.success(
-        values.status === "published" ? "Article published" : "Draft saved",
+        values.status === "published" ? "Article published" : "Draft saved"
       );
       if (!isEdit) router.replace(`/dashboard/posts/${result.id}`);
       else router.refresh();
@@ -125,7 +125,7 @@ export function PostForm({ initial = empty }: { initial?: PostFormValues }) {
                 setSlugTouched(true);
                 set(
                   "slug",
-                  slugify(e.target.value) || e.target.value.toLowerCase(),
+                  slugify(e.target.value) || e.target.value.toLowerCase()
                 );
               }}
               placeholder="article-address"
@@ -191,8 +191,8 @@ export function PostForm({ initial = empty }: { initial?: PostFormValues }) {
             {saving
               ? "Saving…"
               : values.status === "published"
-                ? "Save & publish"
-                : "Save draft"}
+              ? "Save & publish"
+              : "Save draft"}
           </Button>
         </FieldGroup>
 

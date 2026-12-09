@@ -219,6 +219,42 @@ export const ceoDefault: CeoContent = {
   role: home.ceo.role,
 };
 
+// ── Home: L'ENSP en images (gallery carousel) ────────────────────
+export const GALLERY_MAX_SLIDES = 24;
+export const gallerySlideSchema = z.object({
+  id,
+  /** Small label on the open photo (e.g. « Forage »). */
+  tag: text("Photo label", 60),
+  title: text("Photo title", 120, 1),
+  description: text("Photo text", 400),
+  image: sectionImageSchema
+    .nullable()
+    .refine((v): boolean => v !== null, "Every gallery card needs a photo"),
+});
+export type GallerySlide = z.infer<typeof gallerySlideSchema>;
+export const gallerySchema = z.object({
+  eyebrow: text("Small label", 80, 1),
+  title: text("Title", 160, 1),
+  description: text("Description", 400),
+  slides: z
+    .array(gallerySlideSchema)
+    .min(1, "Keep at least one photo")
+    .max(GALLERY_MAX_SLIDES, `${GALLERY_MAX_SLIDES} photos maximum`),
+});
+export type GalleryContent = z.infer<typeof gallerySchema>;
+export const galleryDefault: GalleryContent = {
+  eyebrow: home.gallery.eyebrow,
+  title: home.gallery.title,
+  description: home.gallery.description,
+  slides: home.gallery.slides.map((s) => ({
+    id: `default-${s.id}`,
+    tag: s.tag,
+    title: s.title,
+    description: s.description,
+    image: img(s.image, s.imageAlt),
+  })),
+};
+
 // ── Contact (page + footer) ──────────────────────────────────────
 export const LOCATION_KINDS = [
   "antenne",
@@ -329,6 +365,15 @@ export const SECTIONS = {
     schema: ceoSchema,
     defaults: ceoDefault,
   },
+  home_gallery: {
+    slug: "gallery",
+    title: "Home: L'ENSP en images",
+    description:
+      "The photo carousel: add, remove and reorder photos and their texts.",
+    hideable: true,
+    schema: gallerySchema,
+    defaults: galleryDefault,
+  },
   contact: {
     slug: "contact",
     title: "Contact",
@@ -347,6 +392,7 @@ export type SectionContentMap = {
   home_vision: VisionContent;
   home_strengths: StrengthsContent;
   home_ceo: CeoContent;
+  home_gallery: GalleryContent;
   contact: ContactContent;
 };
 export type SectionContent<K extends SectionKey> = SectionContentMap[K];

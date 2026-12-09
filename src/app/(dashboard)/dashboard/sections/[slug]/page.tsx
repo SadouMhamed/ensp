@@ -18,6 +18,7 @@ import { PresentationEditor } from "@/components/dashboard/sections/presentation
 import { VisionEditor } from "@/components/dashboard/sections/vision-editor";
 import { StrengthsEditor } from "@/components/dashboard/sections/strengths-editor";
 import { CeoEditor } from "@/components/dashboard/sections/ceo-editor";
+import { GalleryEditor } from "@/components/dashboard/sections/gallery-editor";
 import { ContactEditor } from "@/components/dashboard/sections/contact-editor";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -101,6 +102,8 @@ function renderEditor(key: SectionKey, props: any) {
       return <StrengthsEditor {...props} />;
     case "home_ceo":
       return <CeoEditor {...props} />;
+    case "home_gallery":
+      return <GalleryEditor {...props} />;
     case "contact":
       return <ContactEditor {...props} />;
   }
