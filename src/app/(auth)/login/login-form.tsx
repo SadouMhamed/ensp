@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { AUTH_MESSAGES, login } from "@/lib/api/auth";
+import { AUTH_MESSAGES, login, tooManyMessage } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,7 +102,7 @@ export function LoginForm({
 function loginErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return AUTH_MESSAGES.generic;
   if (error.status === 0) return AUTH_MESSAGES.network;
-  if (error.status === 429) return AUTH_MESSAGES.tooMany;
+  if (error.status === 429) return tooManyMessage(error.retryAfter);
   // 400 (e-mail badly written, empty field) and 401 (wrong e-mail or password):
   // same message, so the page never tells whether an account exists.
   if (error.status === 400 || error.status === 401) return AUTH_MESSAGES.badLogin;

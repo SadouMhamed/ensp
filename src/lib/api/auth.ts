@@ -52,8 +52,18 @@ export async function resetPassword(token: string, newPassword: string): Promise
 /** French messages for the sign-in pages (the API's own messages are in English). */
 export const AUTH_MESSAGES = {
   network: "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
-  tooMany: "Trop de tentatives. Patientez une minute puis réessayez.",
+  tooMany: "Trop de tentatives. Patientez quelques minutes puis réessayez.",
   badLogin: "E-mail ou mot de passe incorrect",
   server: "Le serveur a rencontré un problème. Réessayez dans un instant.",
   generic: "Une erreur est survenue. Réessayez.",
 } as const;
+
+/**
+ * Task 39: after 5 wrong passwords in 15 minutes the API answers 429 with Retry-After (seconds).
+ * Tell the person how long to wait, in whole minutes.
+ */
+export function tooManyMessage(retryAfter?: number): string {
+  if (!retryAfter || retryAfter <= 0) return AUTH_MESSAGES.tooMany;
+  const minutes = Math.ceil(retryAfter / 60);
+  return `Trop de tentatives. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.`;
+}
