@@ -1,53 +1,48 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { and, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { posts } from "@/db/schema";
 import { toDate } from "@/lib/api/action-result";
 import { ApiError } from "@/lib/api/errors";
 import { apiFetch, apiFetchAll } from "@/lib/api/server";
-import type { PostAdminRow, PostDetail } from "@/lib/api/types";
+import type { Page, Post, PostAdminRow, PostDetail, PostSummary } from "@/lib/api/types";
 
-/** Public site: cached, refreshed when the dashboard calls updateTag("posts"). */
-export async function getPublishedPosts() {
-  "use cache";
-  cacheTag("posts");
-  cacheLife("days");
-  return db.query.posts.findMany({
-    where: eq(posts.status, "published"),
-    orderBy: desc(posts.publishedAt),
-    with: { cover: true },
-  });
-}
-
-/** Home page "Latest news": only what the cards show (no article body). */
+/**
+ * Task 34: home page "Latest news" (3) and the news page (24), newest first, read from the
+ * Java API (GET /api/posts?page=0&size=…, public) and cached. Refreshed when an article is
+ * saved or deleted (tag "posts": dashboard updateTag + API POST /internal/revalidate).
+ *
+ * API unreachable → no news for a few minutes only (the page still works).
+ */
 export async function getLatestPosts(limit = 3) {
   "use cache";
   cacheTag("posts");
+  let res: Page<PostSummary>;
+  try {
+    res = await apiFetch<Page<PostSummary>>(`/api/posts?page=0&size=${limit}`, { auth: false });
+  } catch (error) {
+    console.error("[posts] could not read the latest articles from the API", error);
+    cacheLife("minutes");
+    return [];
+  }
   cacheLife("days");
-  return db.query.posts.findMany({
-    where: eq(posts.status, "published"),
-    orderBy: desc(posts.publishedAt),
-    limit,
-    columns: {
-      id: true,
-      title: true,
-      slug: true,
-      excerpt: true,
-      publishedAt: true,
-    },
-    with: { cover: { columns: { url: true, altText: true } } },
-  });
+  return res.content.map((post) => ({ ...post, publishedAt: toDate(post.publishedAt) }));
 }
 
+/**
+ * Task 34: one published article (GET /api/posts/{slug}, public), cached.
+ * Not published or unknown → undefined (the page shows "not found").
+ * Any other API error is thrown, never cached: a real article must not become a 404.
+ */
 export async function getPostBySlug(slug: string) {
   "use cache";
   cacheTag("posts", `post:${slug}`);
   cacheLife("days");
-  return db.query.posts.findFirst({
-    where: and(eq(posts.slug, slug), eq(posts.status, "published")),
-    with: { cover: true, author: { columns: { name: true } } },
-  });
+  try {
+    const post = await apiFetch<Post>(`/api/posts/${encodeURIComponent(slug)}`, { auth: false });
+    return { ...post, publishedAt: toDate(post.publishedAt) };
+  } catch (error) {
+    if (error instanceof ApiError && error.isNotFound) return undefined;
+    throw error;
+  }
 }
 
 /**
