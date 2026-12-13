@@ -3,6 +3,10 @@ import { cacheLife, cacheTag } from "next/cache";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { posts } from "@/db/schema";
+import { toDate } from "@/lib/api/action-result";
+import { ApiError } from "@/lib/api/errors";
+import { apiFetch, apiFetchAll } from "@/lib/api/server";
+import type { PostAdminRow, PostDetail } from "@/lib/api/types";
 
 /** Public site: cached, refreshed when the dashboard calls updateTag("posts"). */
 export async function getPublishedPosts() {
@@ -46,29 +50,30 @@ export async function getPostBySlug(slug: string) {
   });
 }
 
-/** Dashboard edit page: one article with its content. Call only after requirePermission("posts"). */
-export async function getPostForEdit(id: string) {
+/**
+ * Task 35: dashboard edit page, one article with its text (GET /api/admin/posts/{id}).
+ * Not found (or not a valid id) → undefined. Call only after requirePermission("posts").
+ */
+export async function getPostForEdit(id: string): Promise<PostDetail | undefined> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined; // not a UUID → not found
-  return db.query.posts.findFirst({
-    where: eq(posts.id, id),
-    columns: {
-      id: true,
-      title: true,
-      slug: true,
-      excerpt: true,
-      content: true,
-      status: true,
-      publishedAt: true,
-      coverMediaId: true,
-    },
-    with: { cover: { columns: { id: true, url: true, altText: true } } },
-  });
+  try {
+    return await apiFetch<PostDetail>(`/api/admin/posts/${id}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.isNotFound) return undefined;
+    throw error;
+  }
 }
 
-/** Dashboard: always fresh, includes drafts. Call only after requireUser(). */
+/**
+ * Task 35: dashboard list, drafts included, last edited first (GET /api/admin/posts, every page).
+ * Call only after requirePermission("posts").
+ */
 export async function getAllPostsForDashboard() {
-  return db.query.posts.findMany({
-    orderBy: desc(posts.updatedAt),
-    columns: { content: false },
-  });
+  const rows = await apiFetchAll<PostAdminRow>("/api/admin/posts");
+  return rows.map((row) => ({
+    ...row,
+    publishedAt: toDate(row.publishedAt),
+    createdAt: toDate(row.createdAt),
+    updatedAt: toDate(row.updatedAt),
+  }));
 }

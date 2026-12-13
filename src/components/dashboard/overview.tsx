@@ -169,9 +169,11 @@ export async function DraftsToFinish() {
               <li key={d.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{d.title || "Untitled"}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Last edited {shortDate.format(d.updatedAt)}
-                  </p>
+                  {d.updatedAt ? (
+                    <p className="text-xs text-muted-foreground">
+                      Last edited {shortDate.format(d.updatedAt)}
+                    </p>
+                  ) : null}
                 </div>
                 <Link
                   href={`/dashboard/posts/${d.id}`}

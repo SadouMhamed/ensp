@@ -72,7 +72,9 @@ async function SectionList() {
                   {!status.visible ? (
                     <Badge variant="outline">Hidden</Badge>
                   ) : null}
-                  <span>Last saved {dateFormat.format(status.updatedAt)}</span>
+                  {status.updatedAt ? (
+                    <span>Last saved {dateFormat.format(status.updatedAt)}</span>
+                  ) : null}
                 </>
               ) : (
                 <Badge variant="outline">Original content</Badge>

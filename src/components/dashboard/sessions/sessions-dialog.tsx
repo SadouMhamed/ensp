@@ -325,9 +325,6 @@ function SessionItem({
           {session.isCurrent ? (
             <Badge variant="secondary">This device</Badge>
           ) : null}
-          {session.impersonatedBy ? (
-            <Badge variant="outline">Impersonated</Badge>
-          ) : null}
         </div>
         {/* Times are shown in the viewer's time zone; the server may differ on first paint. */}
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">

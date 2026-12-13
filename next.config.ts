@@ -12,10 +12,10 @@ const nextConfig: NextConfig = {
    * to Spring Boot. Cookies (SESSION, XSRF-TOKEN), the Origin header and the body are
    * passed on unchanged; Set-Cookie comes back unchanged.
    *
-   * "fallback" runs AFTER every Next.js route: the old routes still in Next.js
-   * (/api/upload, /api/dev/*) keep working until task 35 deletes them; everything else
-   * goes to Java (since task 33 that includes all of /api/auth/**: Better Auth's route
-   * is gone). When a Next.js route is deleted, its address falls through to Java on its own.
+   * "fallback" runs AFTER every Next.js route: the dev routes still in Next.js
+   * (/api/dev/*) keep working; everything else goes to Java (since task 33 all of
+   * /api/auth/**, since task 35 the photo upload /api/admin/media: /api/upload is gone).
+   * When a Next.js route is deleted, its address falls through to Java on its own.
    */
   async rewrites() {
     if (!API_URL) return [];

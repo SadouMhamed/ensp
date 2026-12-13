@@ -1,65 +1,56 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
-import { db } from "@/db";
-import { media } from "@/db/schema";
+import { actionFailure } from "@/lib/api/action-result";
+import { apiFetch } from "@/lib/api/server";
+import type { Media, MediaUsage } from "@/lib/api/types";
 import { requirePermission } from "@/lib/dal";
-import { deleteObject } from "@/lib/storage";
-import { getMediaUsage } from "@/server/queries/media";
 
 type Result = { ok: true } | { ok: false; error: string };
 
-/** Change the description (alt text) of a photo. Requires the "Media library" privilege. */
-export async function updateMediaAlt(
-  id: string,
-  altText: string,
-): Promise<Result> {
+const GONE = "This photo no longer exists.";
+
+/**
+ * Task 35: change the description (alt text) of a photo through the Java API
+ * (PATCH /api/admin/media/{id}). Requires the "Media library" privilege.
+ */
+export async function updateMediaAlt(id: string, altText: string): Promise<Result> {
   await requirePermission("media");
   const parsed = z
     .object({ id: z.uuid(), altText: z.string().trim().max(300) })
     .safeParse({ id, altText });
   if (!parsed.success) return { ok: false, error: "Invalid description." };
 
-  await db
-    .update(media)
-    .set({ altText: parsed.data.altText || null })
-    .where(eq(media.id, parsed.data.id));
+  try {
+    await apiFetch<Media>(`/api/admin/media/${parsed.data.id}`, {
+      method: "PATCH",
+      body: { altText: parsed.data.altText || null },
+    });
+  } catch (error) {
+    return actionFailure(error, GONE);
+  }
   refresh();
   return { ok: true };
 }
 
 /**
- * Delete a photo (database row + file in the bucket).
- * Refused while a website section or an article's text uses it, so the site never shows a
- * broken image: remove it there first. Article covers are simply removed.
+ * Task 35: delete a photo (DELETE /api/admin/media/{id}).
+ * The API refuses (409, with the places in its message) while a website section or an
+ * article's text shows it; article covers are simply removed.
  */
 export async function deleteMedia(id: string): Promise<Result> {
   await requirePermission("media");
-  if (!z.uuid().safeParse(id).success)
-    return { ok: false, error: "Invalid photo." };
-
-  const usage = await getMediaUsage(id);
-  const blocking = [...usage.sections, ...usage.articleTexts];
-  if (blocking.length > 0) {
-    return {
-      ok: false,
-      error: `This photo is used in: ${blocking.join(", ")}. Remove it there first, then delete it.`,
-    };
-  }
-
-  const [row] = await db.delete(media).where(eq(media.id, id)).returning();
-  if (!row) return { ok: false, error: "This photo no longer exists." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Invalid photo." };
 
   try {
-    await deleteObject(row.storageKey);
+    // Asked first only to know whether article covers change (to refresh the news pages).
+    const usage = await apiFetch<MediaUsage>(`/api/admin/media/${id}/usage`);
+    await apiFetch<void>(`/api/admin/media/${id}`, { method: "DELETE" });
+    if (usage.covers.length > 0) updateTag("posts");
   } catch (error) {
-    // The row is gone; a leftover file in the bucket is harmless.
-    console.error("Could not delete file from object storage", error);
+    return actionFailure(error, GONE);
   }
-
-  if (usage.covers.length > 0) updateTag("posts");
   refresh();
   return { ok: true };
 }

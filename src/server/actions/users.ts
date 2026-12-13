@@ -1,12 +1,9 @@
 "use server";
 
-import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
 import { refresh } from "next/cache";
-import { isAPIError } from "better-auth/api";
-import { auth } from "@/lib/auth";
-import { db } from "@/db";
-import { user } from "@/db/schema";
+import { actionFailure } from "@/lib/api/action-result";
+import { apiFetch } from "@/lib/api/server";
+import type { User } from "@/lib/api/types";
 import { requireAdmin } from "@/lib/dal";
 import { cleanPermissions } from "@/lib/permissions";
 import {
@@ -18,19 +15,13 @@ import {
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
-function errorMessage(err: unknown): string {
-  if (isAPIError(err)) return err.body?.message ?? err.message;
-  console.error(err);
-  return "Something went wrong. Please try again.";
-}
+const GONE = "This user no longer exists.";
 
 /**
- * Every action re-checks that the caller is an admin (requireAdmin) — the UI hiding
- * buttons is not security. Better Auth's admin API checks the admin session again.
+ * Task 35: the Users page talks to the Java API (/api/admin/users/**, admins only).
+ * Every action re-checks that the caller is an admin (requireAdmin); the API checks again.
  */
-export async function createUserAction(
-  input: CreateUserInput,
-): Promise<ActionResult> {
+export async function createUserAction(input: CreateUserInput): Promise<ActionResult> {
   await requireAdmin();
   const parsed = createUserSchema.safeParse(input);
   if (!parsed.success)
@@ -38,16 +29,12 @@ export async function createUserAction(
   const { name, email, password, role, permissions } = parsed.data;
 
   try {
-    const created = await auth.api.createUser({
-      body: { name, email, password, role },
-      headers: await headers(),
+    await apiFetch<User>("/api/admin/users", {
+      method: "POST",
+      body: { name, email, password, role, permissions: cleanPermissions(role, permissions) },
     });
-    await db
-      .update(user)
-      .set({ permissions: cleanPermissions(role, permissions) })
-      .where(eq(user.id, created.user.id));
-  } catch (err) {
-    return { ok: false, error: errorMessage(err) };
+  } catch (error) {
+    return actionFailure(error);
   }
 
   refresh();
@@ -63,38 +50,36 @@ export async function updateUserAccessAction(
     return { ok: false, error: parsed.error.issues[0].message };
   const { userId, role, permissions } = parsed.data;
 
-  // Keeps at least one admin: you can't lock yourself out.
+  // Keeps at least one admin: you can't lock yourself out (the API refuses too: 409).
   if (userId === me.id && role !== "admin") {
     return { ok: false, error: "You can't remove your own admin role." };
   }
 
   try {
-    await auth.api.setRole({
-      body: { userId, role },
-      headers: await headers(),
+    await apiFetch<User>(`/api/admin/users/${encodeURIComponent(userId)}/access`, {
+      method: "PUT",
+      body: { role, permissions: cleanPermissions(role, permissions) },
     });
-    await db
-      .update(user)
-      .set({ permissions: cleanPermissions(role, permissions) })
-      .where(eq(user.id, userId));
-  } catch (err) {
-    return { ok: false, error: errorMessage(err) };
+  } catch (error) {
+    return actionFailure(error, GONE);
   }
 
   refresh();
   return { ok: true };
 }
 
+/** Deletes the account, its sessions and login. Their articles/media stay (author emptied). */
 export async function deleteUserAction(userId: string): Promise<ActionResult> {
   const me = await requireAdmin();
   if (userId === me.id)
     return { ok: false, error: "You can't delete your own account." };
 
   try {
-    // Deletes the user, their sessions and login. Their articles/media stay (author set to empty).
-    await auth.api.removeUser({ body: { userId }, headers: await headers() });
-  } catch (err) {
-    return { ok: false, error: errorMessage(err) };
+    await apiFetch<void>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    return actionFailure(error, GONE);
   }
 
   refresh();

@@ -1,11 +1,11 @@
 "use server";
 
-import { headers } from "next/headers";
 import { refresh } from "next/cache";
-import { isAPIError } from "better-auth/api";
-import { auth } from "@/lib/auth";
+import { actionFailure } from "@/lib/api/action-result";
+import { ApiError } from "@/lib/api/errors";
+import { apiFetch } from "@/lib/api/server";
+import type { CurrentUser } from "@/lib/api/types";
 import { requireUser } from "@/lib/dal";
-import { consumeRateLimit, retryAfterText } from "@/lib/rate-limit";
 import {
   changePasswordSchema,
   updateNameSchema,
@@ -18,21 +18,13 @@ export type AccountActionResult =
   | { ok: true }
   | { ok: false; error: string; field?: string };
 
-function errorMessage(err: unknown): string {
-  if (isAPIError(err)) return err.body?.message ?? err.message;
-  console.error(err);
-  return "Something went wrong. Please try again.";
-}
-
 /**
- * Settings page actions. Each user may only change THEIR OWN account:
- * requireUser() checks the login, and Better Auth applies the change to the
- * session's user (there is no user id in the request to tamper with).
+ * Task 35: Settings page actions, through the Java API (/api/me).
+ * Each user may only change THEIR OWN account: the API applies the change to the account
+ * of the session cookie (there is no user id in the request to tamper with).
  */
 
-export async function updateNameAction(
-  input: UpdateNameInput,
-): Promise<AccountActionResult> {
+export async function updateNameAction(input: UpdateNameInput): Promise<AccountActionResult> {
   await requireUser();
   const parsed = updateNameSchema.safeParse(input);
   if (!parsed.success) {
@@ -41,12 +33,9 @@ export async function updateNameAction(
   }
 
   try {
-    await auth.api.updateUser({
-      body: { name: parsed.data.name },
-      headers: await headers(),
-    });
-  } catch (err) {
-    return { ok: false, error: errorMessage(err) };
+    await apiFetch<CurrentUser>("/api/me", { method: "PATCH", body: { name: parsed.data.name } });
+  } catch (error) {
+    return actionFailure(error);
   }
 
   refresh(); // the sidebar shows the new name right away
@@ -56,20 +45,7 @@ export async function updateNameAction(
 export async function changePasswordAction(
   input: ChangePasswordInput,
 ): Promise<AccountActionResult> {
-  const me = await requireUser();
-
-  // Stops someone with a stolen session from guessing the current password.
-  const limit = await consumeRateLimit(`action:change-password:${me.id}`, {
-    window: 60,
-    max: 5,
-  });
-  if (!limit.allowed) {
-    return {
-      ok: false,
-      error: `Too many attempts. Try again in ${retryAfterText(limit.retryAfter)}.`,
-    };
-  }
-
+  await requireUser();
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -78,19 +54,20 @@ export async function changePasswordAction(
   const { currentPassword, newPassword, revokeOtherSessions } = parsed.data;
 
   try {
-    await auth.api.changePassword({
+    // The API limits tries (5 per minute → 429) so a stolen session can't guess the password.
+    await apiFetch<void>("/api/me/password", {
+      method: "PUT",
       body: { currentPassword, newPassword, revokeOtherSessions },
-      headers: await headers(),
     });
-  } catch (err) {
-    if (isAPIError(err) && err.body?.code === "INVALID_PASSWORD") {
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) {
+      const wait = error.retryAfter ?? 60;
       return {
         ok: false,
-        error: "Your current password is not correct",
-        field: "currentPassword",
+        error: `Too many attempts. Try again in ${wait} second${wait === 1 ? "" : "s"}.`,
       };
     }
-    return { ok: false, error: errorMessage(err) };
+    return actionFailure(error);
   }
 
   refresh();

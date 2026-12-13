@@ -107,8 +107,10 @@ function MediaCard({ item }: { item: MediaItem }) {
               {item.width && item.height
                 ? `${item.width}×${item.height} · `
                 : ""}
-              {formatBytes(item.size)} ·{" "}
-              {dateFormat.format(new Date(item.createdAt))}
+              {formatBytes(item.size)}
+              {item.createdAt
+                ? ` · ${dateFormat.format(new Date(item.createdAt))}`
+                : ""}
             </p>
           </div>
           <Button

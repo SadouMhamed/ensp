@@ -1,48 +1,23 @@
 import "server-only";
-import { desc, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
-import { media, posts, siteSections } from "@/db/schema";
-import { SECTIONS, isSectionKey } from "@/lib/validations/sections";
+import { ApiError } from "@/lib/api/errors";
+import { apiFetchAll } from "@/lib/api/server";
+import type { Media } from "@/lib/api/types";
 
-/** Dashboard media library: newest first. */
-export async function getAllMedia() {
-  return db.query.media.findMany({ orderBy: desc(media.createdAt) });
-}
-
-export type MediaItem = Awaited<ReturnType<typeof getAllMedia>>[number];
+/** A photo of the media library, as the Java API sends it (dates are ISO strings). */
+export type MediaItem = Media;
 
 /**
- * Where a photo is used, as readable labels:
- * - sections: website sections (deleting is refused)
- * - articleTexts: inside the text of an article (deleting is refused)
- * - covers: article covers (removed automatically when the photo is deleted)
+ * Task 35: the media library, newest first (GET /api/admin/media, every page).
+ *
+ * The API lets only admins and people with the "Media library" privilege read this list.
+ * The section and article editors also show it in their photo pickers: someone who can edit
+ * sections or articles but not the library gets an empty picker instead of an error page.
  */
-export async function getMediaUsage(mediaId: string) {
-  const item = await db.query.media.findFirst({
-    where: eq(media.id, mediaId),
-    columns: { url: true },
-  });
-  const [sectionRows, coverRows, textRows] = await Promise.all([
-    db
-      .select({ key: siteSections.key })
-      .from(siteSections)
-      .where(sql`${siteSections.data}::text like ${`%${mediaId}%`}`),
-    db
-      .select({ title: posts.title })
-      .from(posts)
-      .where(eq(posts.coverMediaId, mediaId)),
-    item
-      ? db
-          .select({ title: posts.title })
-          .from(posts)
-          .where(sql`${posts.content}::text like ${`%${item.url}%`}`)
-      : Promise.resolve([]),
-  ]);
-  return {
-    sections: sectionRows.map((r) =>
-      isSectionKey(r.key) ? SECTIONS[r.key].title : r.key,
-    ),
-    articleTexts: textRows.map((p) => `article "${p.title}"`),
-    covers: coverRows.map((p) => p.title),
-  };
+export async function getAllMedia(): Promise<MediaItem[]> {
+  try {
+    return await apiFetchAll<MediaItem>("/api/admin/media");
+  } catch (error) {
+    if (error instanceof ApiError && error.isForbidden) return [];
+    throw error;
+  }
 }

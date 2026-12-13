@@ -1,3 +1,5 @@
+import { api } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import type { MediaItem } from "@/server/queries/media";
 
 /**
@@ -9,7 +11,10 @@ const SAFE_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 const MAX_SERVER_BYTES = 4.4 * 1024 * 1024;
 const MAX_WIDTH = 2400;
 
-/** Browser → /api/upload (one image). Returns the new media row, or throws a readable message. */
+/**
+ * Task 35: Browser → POST /api/admin/media (one image), forwarded to the Java API which
+ * converts it to WebP and stores it. Returns the new photo, or throws a readable message.
+ */
 export async function uploadImage(file: File, alt = ""): Promise<MediaItem> {
   const toSend = await shrinkIfNeeded(file);
   if (toSend.size > MAX_SERVER_BYTES)
@@ -19,20 +24,13 @@ export async function uploadImage(file: File, alt = ""): Promise<MediaItem> {
   body.append("file", toSend);
   if (alt) body.append("alt", alt);
 
-  let res: Response;
   try {
-    res = await fetch("/api/upload", { method: "POST", body });
-  } catch {
-    throw new Error("Network error, check your connection.");
+    return await api<MediaItem>("/api/admin/media", { method: "POST", body });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 413)
+      throw new Error("The image is too large. Try a smaller photo.");
+    throw error instanceof Error ? error : new Error("Upload failed.");
   }
-  if (res.status === 413)
-    throw new Error("The image is too large. Try a smaller photo.");
-  const json = (await res.json().catch(() => null)) as {
-    media?: MediaItem;
-    error?: string;
-  } | null;
-  if (!res.ok || !json?.media) throw new Error(json?.error ?? "Upload failed.");
-  return json.media;
 }
 
 /** Resize + re-encode a big photo in the browser. Small files are sent as they are. */

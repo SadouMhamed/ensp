@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { ApiError, networkError, readJson, toApiError } from "./errors";
-import type { CurrentUser } from "./types";
+import type { CurrentUser, Page } from "./types";
 
 /**
  * Task 32: calls the Java Spring Boot API from SERVER code
@@ -83,6 +83,20 @@ export async function apiFetch<T>(path: string, init: ApiServerInit = {}): Promi
   }
   if (!res.ok) throw await toApiError(res);
   return readJson<T>(res);
+}
+
+/**
+ * Task 35: reads EVERY page of a dashboard list (?page=0,1,… with the biggest size, 100).
+ * The dashboard screens show the whole list at once (a few dozen rows at most).
+ */
+export async function apiFetchAll<T>(path: string): Promise<T[]> {
+  const sep = path.includes("?") ? "&" : "?";
+  const all: T[] = [];
+  for (let page = 0; ; page++) {
+    const res = await apiFetch<Page<T>>(`${path}${sep}page=${page}&size=100`);
+    all.push(...res.content);
+    if (page + 1 >= res.page.totalPages) return all;
+  }
 }
 
 /** Asks the API for a new CSRF token (GET /api/auth/csrf → cookie XSRF-TOKEN). */
