@@ -1,5 +1,5 @@
 /**
- * Helpers that turn a raw Better Auth session row into readable details
+ * Helpers that turn a session sent by the Java API into readable details
  * (device, browser, IP address, times). No secrets here: safe for client and server.
  */
 

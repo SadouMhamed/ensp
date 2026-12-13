@@ -1,13 +1,16 @@
 # Putting the site online (test site for the client)
 
-The website and dashboard run on **Vercel**. The database and photos stay on **Neon**
-(already set up). Vercel publishes the `main` branch from GitHub: every push to `main`
-updates the site automatically.
+The website and dashboard run on **Vercel**. All backend work is done by the **Java API**
+(repo `ensp-api`, cloud test on **Render**), which uses the database and photos on **Neon**.
+Vercel publishes the `main` branch from GitHub: every push to `main` updates the site
+automatically.
 
 ```
-Visitor / client ──► Vercel (website + dashboard) ──► Neon Postgres  (database)
-                                                  └─► Neon Storage   (photos, bucket "site-media")
+Visitor / client ──► Vercel (website + dashboard) ──► Java API on Render ──► Neon Postgres (database)
+                                                                       └─► Neon Storage  (photos, bucket "site-media")
 ```
+
+The API must be online first (its own guide is in the `ensp-api` README).
 
 ---
 
@@ -29,22 +32,18 @@ Never put these values in GitHub, in chat or in an email.
 
 | Name | Value |
 |---|---|
-| `DATABASE_URL` | Same as `.env` (Neon, **pooled**) |
-| `DATABASE_URL_UNPOOLED` | Same as `.env` (Neon, direct) |
-| `AWS_ACCESS_KEY_ID` | Same as `.env` (Neon Storage) |
-| `AWS_SECRET_ACCESS_KEY` | Same as `.env` |
-| `AWS_ENDPOINT_URL_S3` | Same as `.env` |
-| `AWS_REGION` | Same as `.env` |
-| `BETTER_AUTH_SECRET` | **A new one**: run `openssl rand -base64 32` and paste the result |
-| `BETTER_AUTH_URL` | The site's address, e.g. `https://ensp-xxxx.vercel.app` (no `/` at the end) |
-| `NEXT_PUBLIC_APP_URL` | Same address as `BETTER_AUTH_URL` |
+| `API_URL` | The Java API's address, e.g. `https://ensp-api.onrender.com` (no `/` at the end) |
+| `REVALIDATE_SECRET` | The **same** value as `REVALIDATE_SECRET` on Render (make one with `openssl rand -hex 32`) |
+| `AWS_ENDPOINT_URL_S3` | Same as on the API (only the storage address, so photos can be shown) |
 
-Not needed on Vercel: `SEED_ADMIN_*`, `R2_*` (old storage), `NEON_BRANCH*`, `NEON_FUNCTION_HOST_SUFFIX`.
+The old backend variables can be **deleted** from Vercel: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`,
+`NEXT_PUBLIC_APP_URL`, `SMTP_*`, `EMAIL_FROM`, `SEED_ADMIN_*`. Those settings now live on Render.
 Do **not** add `ALLOW_INDEXING` yet (see step 5).
 
-**First deploy trick:** you only know the exact address after the first deploy.
-Deploy once, copy the address, update `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`,
-then **Deployments → ⋯ → Redeploy**. Changing a variable always needs a redeploy.
+**On Render (the API):** `SITE_URL` must be the site's address, e.g. `https://ensp-xxxx.vercel.app`
+(no `/` at the end). You only know it after the first Vercel deploy: deploy once, copy the address,
+put it in `SITE_URL` on Render. Changing a variable on Vercel always needs a **Redeploy**.
 
 ## 3. Check it works
 
@@ -52,7 +51,7 @@ then **Deployments → ⋯ → Redeploy**. Changing a variable always needs a re
 - Open `/login` and sign in with your admin account.
 - Dashboard → Media: upload a test photo, then delete it.
 
-Login only works on the address written in `BETTER_AUTH_URL`.
+Login only works on the address written in `SITE_URL` on Render.
 The extra "preview" links Vercel creates for each push won't accept logins: that's expected.
 
 ## 4. Give the client access
@@ -65,7 +64,7 @@ right permissions), then send them the link and their login **separately**
 
 1. Vercel → Settings → **Domains**: add the client's domain (e.g. `www.ensp.dz`) and
    follow the DNS instructions.
-2. Change `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to the real domain.
+2. On Render, change `SITE_URL` to the real domain.
 3. Add `ALLOW_INDEXING` = `true` so Google can list the site.
 4. Redeploy.
 
@@ -76,10 +75,10 @@ engines, so the test site stays out of search results.
 
 ## Important: shared data
 
-Your computer (`npm run dev`) and the online site use the **same Neon branch** (`production`).
-Anything you change locally also changes what the client sees.
-Once the client starts testing, create a separate Neon branch for your own work
-(e.g. `dev`) and point your local `.env` at it.
+The data you see depends on which API `API_URL` points to, and which Neon branch that API
+uses. If your local API uses the same branch as the online API, anything you change locally
+also changes what the client sees. For your own work, point your local API at a separate
+Neon branch (e.g. `java-dev`).
 
-Database changes (new tables or columns): run `npm run db:migrate` against the
-`production` branch **before** pushing code that needs them.
+Database changes (new tables or columns) are Flyway migrations in the `ensp-api` repo:
+the API applies them itself when it starts.
