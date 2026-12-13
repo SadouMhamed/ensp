@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { signIn } from "@/lib/auth-client";
+import { AUTH_MESSAGES, login } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/errors";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -29,26 +30,12 @@ export function LoginForm({
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setPending(true);
-    let error: { message?: string; status?: number } | null = null;
     try {
-      ({ error } = await signIn.email({
-        email: String(form.get("email")),
-        password: String(form.get("password")),
-      }));
-    } catch {
-      // network / server unreachable: don't leave the button stuck on "Logging in…"
-      error = {
-        message:
-          "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
-      };
-    }
-    if (error) {
+      await login(String(form.get("email")), String(form.get("password")));
+    } catch (error) {
+      // Don't leave the button stuck on "Connexion…"
       setPending(false);
-      toast.error(
-        error.status === 429
-          ? "Trop de tentatives. Patientez une minute puis réessayez."
-          : (error.message ?? "E-mail ou mot de passe incorrect"),
-      );
+      toast.error(loginErrorMessage(error));
       return;
     }
     const next = searchParams.get("next");
@@ -109,4 +96,15 @@ export function LoginForm({
       </FieldGroup>
     </form>
   );
+}
+
+/** The API answers in English: show the person a French message. */
+function loginErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return AUTH_MESSAGES.generic;
+  if (error.status === 0) return AUTH_MESSAGES.network;
+  if (error.status === 429) return AUTH_MESSAGES.tooMany;
+  // 400 (e-mail badly written, empty field) and 401 (wrong e-mail or password):
+  // same message, so the page never tells whether an account exists.
+  if (error.status === 400 || error.status === 401) return AUTH_MESSAGES.badLogin;
+  return error.status >= 500 ? AUTH_MESSAGES.server : AUTH_MESSAGES.generic;
 }

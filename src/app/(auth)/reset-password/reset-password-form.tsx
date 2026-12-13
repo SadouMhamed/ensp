@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LinkIcon } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { authClient } from "@/lib/auth-client";
+import { AUTH_MESSAGES, resetPassword } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/errors";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -32,18 +33,16 @@ const schema = z
 
 /**
  * Step 2 of "forgot password": the link in the email lands here with ?token=…
- * (Better Auth checks the token first and sends ?error=INVALID_TOKEN if it is
- * wrong or expired). The token is single-use and valid 30 minutes; after the
- * change, every device is signed out (revokeSessionsOnPasswordReset).
+ * (sent by the Java API: {SITE_URL}/reset-password?token=…). The token is checked
+ * when the form is sent: single-use, valid 30 minutes. After the change, the API
+ * signs out every device.
  */
 export function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Read once, then removed from the address bar (keeps the secret out of history).
   const [token] = useState(() => searchParams.get("token"));
-  const [invalid, setInvalid] = useState(
-    () => !token || searchParams.get("error") === "INVALID_TOKEN",
-  );
+  const [invalid, setInvalid] = useState(() => !token);
   const [form, setForm] = useState({ password: "", confirm: "" });
   const [error, setError] = useState<{ message: string; field?: string } | null>(
     null,
@@ -68,27 +67,28 @@ export function ResetPasswordForm() {
 
     setPending(true);
     try {
-      const { error: apiError } = await authClient.resetPassword({
-        newPassword: parsed.data.password,
-        token,
-      });
-      if (apiError) {
-        if (apiError.code === "INVALID_TOKEN") return setInvalid(true);
-        if (apiError.status === 429) {
-          return setError({
-            message: "Trop de tentatives. Patientez une minute puis réessayez.",
-          });
-        }
-        return setError({
-          message: apiError.message ?? "Une erreur est survenue. Réessayez.",
-        });
-      }
+      await resetPassword(token, parsed.data.password);
       toast.success("Mot de passe modifié. Connectez-vous avec le nouveau.");
       router.push("/login");
-    } catch {
-      setError({
-        message:
-          "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        return setError({ message: AUTH_MESSAGES.generic });
+      }
+      if (error.status === 0) return setError({ message: AUTH_MESSAGES.network });
+      if (error.status === 429) return setError({ message: AUTH_MESSAGES.tooMany });
+      if (error.status === 400) {
+        // The only field the person typed is the password: any other 400
+        // (unknown, used or expired token) means the link is no longer valid.
+        if (error.fieldErrors.newPassword) {
+          return setError({
+            message: "Au moins 8 caractères, 128 au maximum",
+            field: "password",
+          });
+        }
+        return setInvalid(true);
+      }
+      return setError({
+        message: error.status >= 500 ? AUTH_MESSAGES.server : AUTH_MESSAGES.generic,
       });
     } finally {
       setPending(false);

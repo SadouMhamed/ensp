@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon, MailCheckIcon } from "lucide-react";
 import { z } from "zod";
-import { authClient } from "@/lib/auth-client";
+import { AUTH_MESSAGES, requestPasswordReset } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/errors";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -37,19 +38,21 @@ export function ForgotPasswordForm() {
 
     setPending(true);
     try {
-      const { error: apiError } = await authClient.requestPasswordReset({
-        email: parsed.data,
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      if (apiError?.status === 429) {
-        setError("Trop de demandes. Patientez quelques minutes puis réessayez.");
-        return;
-      }
-      // Any other answer: same screen, so it never tells whether the account exists.
+      // The API always answers 202, whether an account exists for this e-mail or not.
+      await requestPasswordReset(parsed.data);
       setSentTo(parsed.data);
-    } catch {
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : -1;
       setError(
-        "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+        status === 400
+          ? "Saisissez une adresse e-mail valide"
+          : status === 429
+            ? "Trop de demandes. Patientez quelques minutes puis réessayez."
+            : status === 0
+              ? AUTH_MESSAGES.network
+              : status >= 500
+                ? AUTH_MESSAGES.server
+                : AUTH_MESSAGES.generic,
       );
     } finally {
       setPending(false);

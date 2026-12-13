@@ -10,7 +10,9 @@ import {
   MonitorSmartphoneIcon,
 } from "lucide-react";
 
-import { signOut } from "@/lib/auth-client";
+import { toast } from "sonner";
+import { logout } from "@/lib/api/auth";
+import { errorMessage } from "@/lib/api/errors";
 import {
   getMySessionsAction,
   type UserSessionsResult,
@@ -69,7 +71,12 @@ export function NavUser({
   }
 
   async function handleSignOut() {
-    await signOut();
+    try {
+      await logout();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return;
+    }
     router.push("/login");
     router.refresh();
   }
