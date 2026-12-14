@@ -54,6 +54,23 @@ put it in `SITE_URL` on Render. Changing a variable on Vercel always needs a **R
 Login only works on the address written in `SITE_URL` on Render.
 The extra "preview" links Vercel creates for each push won't accept logins: that's expected.
 
+## 3b. Test site before the switch (task 43)
+
+While `main` still runs the old site, the new code (branch `claude/phase4-api-b977b0`) is
+tested on its own Vercel **branch address**, without touching the online site:
+`https://<project>-git-<branch>-<team>.vercel.app` (shown in Vercel → Deployments → the branch's
+deployment → Domains). It stays the same for every push to that branch.
+
+- Vercel → Settings → Environment Variables → environment **Preview**, field **Git branch** =
+  `claude/phase4-api-b977b0`: `API_URL`, `REVALIDATE_SECRET`, `AWS_ENDPOINT_URL_S3` (the
+  **java-dev** storage, like the API on Render) and `EXTRA_PHOTO_STORAGE_URLS` (the production
+  storage address: java-dev's older photos are still there). Branch values win over the
+  general Preview values.
+- Vercel → Settings → Deployment Protection: preview addresses ask for a Vercel login by default.
+  Add the branch address to **Deployment Protection Exceptions** (or turn Vercel Authentication off
+  for previews), otherwise the client can't open it and the API can't call `/internal/revalidate`.
+- Render: `SITE_URL` = that branch address (no `/` at the end).
+
 ## 4. Give the client access
 
 Dashboard → **Users → Add user**: create their account (Admin, or Editor with the
